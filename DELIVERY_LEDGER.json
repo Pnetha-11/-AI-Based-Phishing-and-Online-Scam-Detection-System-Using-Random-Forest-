@@ -1,0 +1,79 @@
+[
+  {
+    "capability": "code",
+    "source": "Python / Streamlit source",
+    "outcome": "Complete standalone Python redesign; no Lovable deployment or architecture migration",
+    "status": "verified",
+    "next_action": null
+  },
+  {
+    "capability": "schema",
+    "source": "SQLite schema",
+    "outcome": "Existing five tables retained; additive optional analysis_json column",
+    "status": "verified",
+    "next_action": null
+  },
+  {
+    "capability": "records",
+    "source": "Supplied SQLite database",
+    "outcome": "One original scan and related rows rebuilt from sanitized JSON export",
+    "status": "verified",
+    "next_action": null
+  },
+  {
+    "capability": "inference",
+    "source": "Original Random Forest and TF-IDF artifacts",
+    "outcome": "Byte-for-byte unchanged; real inference tested",
+    "status": "verified",
+    "next_action": null
+  },
+  {
+    "capability": "authorization",
+    "source": "Local app without authentication",
+    "outcome": "Original local-only access model retained; no public multi-user access claimed",
+    "status": "verified",
+    "next_action": null
+  },
+  {
+    "capability": "storage",
+    "source": "Screenshot processing",
+    "outcome": "Original screenshot bytes remain session-local; extracted text and QR evidence persist",
+    "status": "verified",
+    "next_action": null
+  },
+  {
+    "capability": "OCR and QR",
+    "source": "Tesseract / OpenCV",
+    "outcome": "Real text extraction and QR decoding verified",
+    "status": "verified",
+    "next_action": null
+  },
+  {
+    "capability": "history and reports",
+    "source": "SQLite reads / writes",
+    "outcome": "Saved-report readback, filtering, confirmed deletion, CSV and JSON verified",
+    "status": "verified",
+    "next_action": null
+  },
+  {
+    "capability": "external services / callbacks / webhooks / schedules / secrets",
+    "source": "Source inspection",
+    "outcome": "No production external integration or caller detected in source",
+    "status": "verified",
+    "next_action": null
+  },
+  {
+    "capability": "responsive verification",
+    "source": "Chromium browser",
+    "outcome": "390x844 mobile, 820x1180 tablet, 1440x900 laptop and default desktop checked",
+    "status": "verified",
+    "next_action": null
+  },
+  {
+    "capability": "Windows launcher",
+    "source": "launch_windows.bat",
+    "outcome": "Implemented; execution needs a Windows machine",
+    "status": "pending",
+    "next_action": "Run launch_windows.bat on Windows after installing Python and Tesseract"
+  }
+]
