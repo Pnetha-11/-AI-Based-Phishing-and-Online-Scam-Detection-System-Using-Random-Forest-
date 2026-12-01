@@ -1,0 +1,2 @@
+# -AI-Based-Phishing-and-Online-Scam-Detection-System-Using-Random-Forest-
+ScamShield is an AI-powered cybersecurity system that detects phishing URLs, fraudulent messages, and online scams using Random Forest and rule-based analysis. It supports URL, text, and screenshot analysis using OCR, generates risk scores, identifies scam indicators, and recommends safety actions through a Streamlit dashboard.
