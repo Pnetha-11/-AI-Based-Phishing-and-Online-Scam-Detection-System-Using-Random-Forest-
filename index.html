@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ScamShield 2.0 — AI Phishing &amp; Scam Detector</title>
+<meta name="description" content="AI-based phishing and online scam detection using a Random Forest model plus hybrid rule-based analysis.">
+<link rel="icon" href="/favicon.png" type="image/png">
+<style>
+:root{
+  --bg:#F7F9FC; --surface:#fff; --fg:#1E2D49; --muted:#66738D;
+  --primary:#316CE8; --primary-dark:#2456C4;
+  --success:#1E8A5A; --warning:#B7791F; --danger:#C0392B;
+  --border:#E3E8F2; --radius:8px;
+  --shadow:0 3px 14px rgba(30,45,73,.06);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font-family:"Segoe UI","Helvetica Neue",Arial,sans-serif;background:var(--bg);color:var(--fg);}
+a{color:var(--primary)}
+.wrap{max-width:1060px;margin:0 auto;padding:0 20px 56px}
+header.top{position:sticky;top:0;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--border);z-index:10}
+.top-in{max-width:1060px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:650;font-size:17px}
+.brand .shield{width:32px;height:32px;border-radius:8px;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;font-size:17px}
+.brand small{display:block;font-size:9px;letter-spacing:.14em;color:var(--muted);font-weight:600}
+.top nav{display:flex;gap:18px;font-size:13px}
+.top nav a{color:var(--muted);text-decoration:none;font-weight:500}
+.top nav a:hover{color:var(--primary)}
+.hero{padding:44px 0 8px}
+.eyebrow{color:var(--primary);font-size:12px;font-weight:600;margin:0 0 8px}
+.hero h1{font-size:34px;line-height:1.2;margin:0 0 10px;font-weight:650}
+.hero p{font-size:15px;line-height:1.65;color:var(--muted);max-width:720px;margin:0}
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 4px}
+.pill{font-size:12px;border:1px solid var(--border);background:var(--surface);border-radius:999px;padding:5px 12px;color:var(--muted)}
+.pill b{color:var(--fg)}
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:22px;margin-top:22px}
+.tabs{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+.tab{border:1px solid var(--border);background:var(--surface);color:var(--muted);border-radius:6px;padding:9px 16px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}
+.tab.active{background:var(--primary);border-color:var(--primary);color:#fff}
+.tab:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+label{font-size:12px;font-weight:600;color:var(--muted);display:block;margin-bottom:6px}
+input[type=url],textarea{width:100%;border:1px solid var(--border);border-radius:6px;padding:11px 12px;font-size:14px;font-family:inherit;color:var(--fg);background:#fff}
+textarea{min-height:120px;resize:vertical}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;align-items:center}
+.btn{background:var(--primary);color:#fff;border:none;border-radius:6px;padding:11px 22px;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit}
+.btn:hover{background:var(--primary-dark)}
+.btn:disabled{opacity:.55;cursor:wait}
+.btn.ghost{background:var(--surface);color:var(--muted);border:1px solid var(--border);font-weight:500}
+.hint{font-size:12px;color:var(--muted)}
+.error{display:none;border:1px solid var(--danger);color:var(--danger);background:#FDECEA;border-radius:6px;padding:12px 14px;font-size:13px;margin-top:16px}
+.result{display:none;margin-top:24px}
+.risk{display:flex;gap:26px;align-items:center;flex-wrap:wrap;border-block:1px solid var(--border);padding:20px 0}
+.gauge{width:150px;height:150px;position:relative;flex-shrink:0}
+.gauge svg{width:100%;height:100%;transform:rotate(-90deg)}
+.gauge .track{stroke:var(--border);fill:none;stroke-width:8}
+.gauge .val{stroke:var(--danger);fill:none;stroke-width:8;stroke-linecap:round}
+.gauge-txt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.gauge-txt strong{font-size:35px;font-weight:650;line-height:1.15}
+.gauge-txt small{color:var(--muted);font-size:11px}
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:600;padding:4px 10px;border-radius:4px}
+.badge.safe{background:#E6F4EE;color:var(--success)}
+.badge.suspicious{background:#FBF2DF;color:var(--warning)}
+.badge.malicious{background:#FDECEA;color:var(--danger)}
+.risk h2{font-size:19px;margin:8px 0 6px}
+.risk p{font-size:13px;line-height:1.7;color:var(--muted);margin:0;max-width:640px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px}
+@media(max-width:760px){.grid2{grid-template-columns:1fr}}
+.card{border:1px solid var(--border);border-radius:8px;padding:16px;background:#fff;min-height:100px}
+.card h3{font-size:12px;margin:0 0 8px;color:var(--muted)}
+.card p,.card li{font-size:13px;line-height:1.65}
+.card ul{margin:0;padding-left:18px}
+.ev{padding:10px 0;border-bottom:1px solid var(--border)}
+.ev:last-child{border-bottom:none}
+.ev-head{display:flex;justify-content:space-between;gap:10px;font-size:13px;font-weight:600}
+.sev{font-size:10px;color:var(--warning);font-weight:600;text-transform:uppercase;letter-spacing:.06em}
+.ev p{font-size:12px;color:var(--muted);line-height:1.6;margin:4px 0 0}
+.features{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:18px}
+@media(max-width:760px){.features{grid-template-columns:1fr}}
+.feat{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:18px;box-shadow:var(--shadow)}
+.feat h3{font-size:14px;margin:10px 0 6px}
+.feat p{font-size:13px;color:var(--muted);line-height:1.65;margin:0}
+.feat .ic{font-size:22px}
+footer{color:var(--muted);font-size:12px;line-height:1.7;border-top:1px solid var(--border);margin-top:36px;padding-top:18px}
+.health{font-size:12px;color:var(--muted)}
+.health .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--warning);margin-right:6px}
+.health.ok .dot{background:var(--success)}
+.health.bad .dot{background:var(--danger)}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<header class="top"><div class="top-in">
+  <div class="brand"><span class="shield" aria-hidden="true">🛡</span><span>ScamShield <span style="color:var(--primary)">2.0</span><small>THREAT INTELLIGENCE</small></span></div>
+  <nav>
+    <a href="#scanner">Scanner</a><a href="#how">How it works</a>
+    <a href="/api/health" target="_blank" rel="noopener">API status</a>
+  </nav>
+</div></header>
+
+<main class="wrap">
+  <section class="hero">
+    <p class="eyebrow">AI-BASED PHISHING &amp; ONLINE SCAM DETECTION</p>
+    <h1>Check a link or message before you trust it.</h1>
+    <p>Paste a suspicious URL or an SMS / WhatsApp-style message. ScamShield combines a
+       Random Forest model with URL structure, brand-impersonation and social-engineering
+       rules to estimate risk and show its evidence. Submitted links are <b>never opened</b>.</p>
+    <div class="pills">
+      <span class="pill">Model: <b>Random Forest + TF-IDF</b></span>
+      <span class="pill">Risk bands: <b>Safe 0–29 · Suspicious 30–69 · Malicious 70–100</b></span>
+      <span class="pill">Hosting: <b>Vercel</b></span>
+    </div>
+  </section>
+
+  <section class="panel" id="scanner">
+    <div class="tabs" role="tablist" aria-label="Scan type">
+      <button class="tab active" id="tab-url" role="tab" aria-selected="true" type="button">🔗 URL Scanner</button>
+      <button class="tab" id="tab-msg" role="tab" aria-selected="false" type="button">💬 Message Detector</button>
+      <button class="tab" id="tab-any" role="tab" aria-selected="false" type="button">✨ Auto-detect</button>
+    </div>
+
+    <div id="pane-url">
+      <label for="urlInput">Website URL</label>
+      <input type="url" id="urlInput" placeholder="https://example.com/login" autocomplete="off" spellcheck="false">
+      <p class="hint">We analyse the structure only — the site is never visited.</p>
+    </div>
+    <div id="pane-msg" class="hidden">
+      <label for="msgInput">Suspicious message</label>
+      <textarea id="msgInput" placeholder="Paste the SMS, email or chat message here…"></textarea>
+      <p class="hint" id="charCount">0 / 10,000 characters</p>
+    </div>
+
+    <div class="row">
+      <button class="btn" id="scanBtn" type="button">Scan now</button>
+      <button class="btn ghost" id="exampleBtn" type="button">Try an example</button>
+      <span class="health" id="health"><span class="dot"></span>Checking API…</span>
+    </div>
+    <div class="error" id="errorBox" role="alert"></div>
+
+    <div class="result" id="result">
+      <div class="risk">
+        <div class="gauge" aria-label="Risk score gauge">
+          <svg viewBox="0 0 120 120"><circle class="track" cx="60" cy="60" r="52"/><circle class="val" id="gaugeArc" cx="60" cy="60" r="52"/></svg>
+          <div class="gauge-txt"><strong id="riskScore">–</strong><small>risk / 100</small></div>
+        </div>
+        <div>
+          <span class="badge" id="classBadge">–</span>
+          <h2 id="verdictTitle">Analysing…</h2>
+          <p id="verdictText"></p>
+          <p id="mlLine" style="margin-top:8px"></p>
+        </div>
+      </div>
+      <div class="grid2">
+        <div class="card"><h3>🚩 RED FLAGS</h3><div id="flags"></div></div>
+        <div class="card"><h3>✅ TRUST SIGNALS</h3><div id="trust"></div></div>
+        <div class="card"><h3>🧭 RECOMMENDED ACTIONS</h3><ul id="recs"></ul></div>
+        <div class="card"><h3>🔍 HOW THIS SCORE WAS BUILT</h3><p id="breakdown"></p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="how">
+    <div class="features">
+      <div class="feat"><span class="ic">🌲</span><h3>Random Forest model</h3>
+        <p>URL structure features and TF-IDF text features feed the same trained
+           scikit-learn models used by the local Streamlit app — identical scores.</p></div>
+      <div class="feat"><span class="ic">🏷️</span><h3>Brand-impersonation checks</h3>
+        <p>Detects look-alike domains (e.g. <i>paypa1-secure.xyz</i>) impersonating
+           PayPal, banks and other brands mentioned in the input.</p></div>
+      <div class="feat"><span class="ic">🧠</span><h3>Social-engineering signals</h3>
+        <p>Urgency, fear, authority impersonation and credential requests are
+           flagged as explainable evidence, never a single-keyword verdict.</p></div>
+    </div>
+  </section>
+
+  <footer>
+    <p><b>How to use:</b> paste a link in the URL tab, or a message in the Message tab, then
+       press <b>Scan now</b>. Scores are estimates from a model trained on a small synthetic
+       demonstration dataset — always verify important requests through official channels,
+       and never share OTPs or passwords. Advisory tool only; not a replacement for browser
+       protections or official fraud reporting.</p>
+    <p>Screenshot OCR is available in the desktop/Streamlit version; on Vercel, URL and
+       message scanning run fully. Full app: see the project README on GitHub.</p>
+  </footer>
+</main>
+
+<script>
+(function(){
+  var mode = "url";
+  var panes = {url: document.getElementById("pane-url"), msg: document.getElementById("pane-msg")};
+  var tabs = {url: document.getElementById("tab-url"), msg: document.getElementById("tab-msg"), any: document.getElementById("tab-any")};
+  var urlInput = document.getElementById("urlInput");
+  var msgInput = document.getElementById("msgInput");
+  var scanBtn = document.getElementById("scanBtn");
+  var errorBox = document.getElementById("errorBox");
+  var result = document.getElementById("result");
+
+  function setMode(m){
+    mode = m;
+    ["url","msg","any"].forEach(function(k){
+      tabs[k].classList.toggle("active", k === m);
+      tabs[k].setAttribute("aria-selected", k === m ? "true" : "false");
+    });
+    // Auto-detect accepts either field; show both inputs.
+    panes.url.classList.toggle("hidden", m === "msg");
+    panes.msg.classList.toggle("hidden", m === "url");
+  }
+  tabs.url.addEventListener("click", function(){ setMode("url"); });
+  tabs.msg.addEventListener("click", function(){ setMode("msg"); });
+  tabs.any.addEventListener("click", function(){ setMode("any"); });
+
+  msgInput.addEventListener("input", function(){
+    document.getElementById("charCount").textContent = msgInput.value.length + " / 10,000 characters";
+  });
+
+  var examples = {
+    url: "http://paypal-secure-verify.tk/login/account",
+    msg: "URGENT: Your SBI bank account is blocked. Verify your OTP at http://sbi-verify.tk immediately or your account will be closed."
+  };
+  document.getElementById("exampleBtn").addEventListener("click", function(){
+    if (mode === "url") { urlInput.value = examples.url; }
+    else { msgInput.value = examples.msg; msgInput.dispatchEvent(new Event("input")); }
+    hideError();
+  });
+
+  function showError(msg){ errorBox.textContent = msg; errorBox.style.display = "block"; }
+  function hideError(){ errorBox.style.display = "none"; }
+
+  function esc(s){
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+    });
+  }
+
+  function render(data){
+    var score = data.risk_score;
+    var cls = String(data.classification || "").toLowerCase();
+    document.getElementById("riskScore").textContent = score;
+    var circ = 2 * Math.PI * 52;
+    var arc = document.getElementById("gaugeArc");
+    arc.style.strokeDasharray = circ.toFixed(1);
+    arc.style.strokeDashoffset = (circ * (1 - Math.min(score,100)/100)).toFixed(1);
+    arc.style.stroke = cls === "safe" ? "var(--success)" : cls === "suspicious" ? "var(--warning)" : "var(--danger)";
+    var badge = document.getElementById("classBadge");
+    badge.textContent = data.classification;
+    badge.className = "badge " + cls;
+    document.getElementById("verdictTitle").textContent =
+      cls === "safe" ? "Looks safe — stay vigilant" : cls === "suspicious" ? "Handle with caution" : "High risk — do not engage";
+    document.getElementById("verdictText").textContent = data.explanation || "";
+    var ml = data.ml;
+    document.getElementById("mlLine").innerHTML = ml
+      ? "Random Forest: <b>" + (ml.label === 1 ? "Malicious" : "Safe") + "</b> · scam probability "
+        + Math.round(ml.scam_probability * 100) + "% · confidence " + Math.round(ml.confidence * 100) + "%"
+      : "Random Forest model unavailable — score uses rule/structural evidence only.";
+
+    function list(items, empty){
+      if (!items || !items.length) return '<p style="color:var(--muted);font-size:13px;margin:0">' + esc(empty) + "</p>";
+      return items.map(function(f){
+        var sev = f.severity ? '<span class="sev">' + esc(f.severity) + "</span>" : "";
+        var ev = f.evidence ? ' <span style="color:var(--muted)">· ' + esc(f.evidence) + "</span>" : "";
+        return '<div class="ev"><div class="ev-head"><span>' + esc(f.name) + ev + "</span>" + sev
+             + '</div><p>' + esc(f.description) + "</p></div>";
+      }).join("");
+    }
+    document.getElementById("flags").innerHTML = list(data.red_flags, "No red flags detected.");
+    document.getElementById("trust").innerHTML = list(data.trust_signals, "No trust signals found.");
+    document.getElementById("recs").innerHTML = (data.recommendations || []).map(function(r){ return "<li>" + esc(r) + "</li>"; }).join("");
+    var b = data.breakdown || {};
+    document.getElementById("breakdown").textContent =
+      "ML probability: " + (b.ml_probability == null ? "n/a" : Math.round(b.ml_probability * 100) + "%")
+      + " · evidence points: " + (b.evidence_points == null ? "n/a" : b.evidence_points)
+      + ". Model contributes up to 60 pts; evidence groups (URL / rules / brand / social) are capped at 25 pts each.";
+    result.style.display = "block";
+    result.scrollIntoView({behavior:"smooth", block:"nearest"});
+  }
+
+  scanBtn.addEventListener("click", function(){
+    hideError();
+    var payload = {};
+    if (mode === "url") {
+      payload.url = urlInput.value.trim();
+      if (!payload.url) { showError("Enter a URL first, e.g. https://example.com/login"); return; }
+    } else if (mode === "msg") {
+      payload.text = msgInput.value;
+      if (!payload.text.trim()) { showError("Paste a message first."); return; }
+    } else {
+      payload.text = (msgInput.value.trim() || urlInput.value.trim());
+      if (!payload.text) { showError("Enter a URL or paste a message first."); return; }
+    }
+    scanBtn.disabled = true; scanBtn.textContent = "Scanning…";
+    fetch("/api/analyze", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(payload)})
+      .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, status:r.status, body:j}; }); })
+      .then(function(res){
+        if (!res.ok) { showError(res.body.error || ("Request failed (" + res.status + ")")); return; }
+        render(res.body);
+      })
+      .catch(function(){ showError("Could not reach the API. Check your connection and try again."); })
+      .then(function(){ scanBtn.disabled = false; scanBtn.textContent = "Scan now"; });
+  });
+
+  // Health indicator
+  fetch("/api/health").then(function(r){ return r.json(); }).then(function(h){
+    var el = document.getElementById("health");
+    var ok = h.models && h.models.url_random_forest && h.models.text_random_forest;
+    el.className = "health " + (ok ? "ok" : "bad");
+    el.innerHTML = '<span class="dot"></span>' + (ok ? "API online · models loaded" : "API degraded — see /api/health");
+  }).catch(function(){
+    var el = document.getElementById("health");
+    el.className = "health bad";
+    el.innerHTML = '<span class="dot"></span>API unreachable (local preview?)';
+  });
+})();
+</script>
+</body>
+</html>

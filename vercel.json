@@ -1,0 +1,17 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "functions": {
+    "api/analyze.py": {
+      "maxDuration": 30,
+      "includeFiles": "backend/**,models/**,config.py,utils/**"
+    },
+    "api/health.py": {
+      "maxDuration": 10,
+      "includeFiles": "backend/**,models/**,config.py,utils/**"
+    }
+  },
+  "rewrites": [
+    { "source": "/", "destination": "/index.html" }
+  ]
+}
