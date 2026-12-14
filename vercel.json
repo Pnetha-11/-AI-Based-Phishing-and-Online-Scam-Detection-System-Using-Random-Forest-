@@ -4,11 +4,13 @@
   "functions": {
     "api/analyze.py": {
       "maxDuration": 30,
-      "includeFiles": "backend/**,models/**,config.py,utils/**"
+      "includeFiles": "backend/**,models/**,config.py,utils/**",
+      "excludeFiles": "{tests/**,__pycache__/**,**/*.pyc,frontend/**,database/**,dataset/**,training/**,.streamlit/**,assets/**,*.md,*.bat,*.png}"
     },
     "api/health.py": {
       "maxDuration": 10,
-      "includeFiles": "backend/**,models/**,config.py,utils/**"
+      "includeFiles": "backend/**,models/**,config.py,utils/**",
+      "excludeFiles": "{tests/**,__pycache__/**,**/*.pyc,frontend/**,database/**,dataset/**,training/**,.streamlit/**,assets/**,*.md,*.bat,*.png}"
     }
   },
   "rewrites": [
