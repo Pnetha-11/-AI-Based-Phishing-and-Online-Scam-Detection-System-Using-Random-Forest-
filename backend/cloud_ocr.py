@@ -61,9 +61,11 @@ def extract_text(image_bytes: bytes) -> dict[str, Any]:
     if not image_bytes:
         return {"ok": False, "text": "", "error": "Empty image"}
 
-    # Try OCR.space first on Vercel (no binary needed)
+    # Try OCR.space first on Vercel (no binary needed).
+    # An explicit OCR_SPACE_API_KEY (free) is used when set; the shared
+    # "helloworld" demo key otherwise.
     if os.environ.get("VERCEL") or os.environ.get("POSTGRES_URL"):
-        result = _ocr_space(image_bytes)
+        result = _ocr_space(image_bytes, api_key=os.environ.get("OCR_SPACE_API_KEY") or "helloworld")
         if result["ok"]:
             return {"ok": True, "text": result["text"], "qr_codes": [], "source": "ocr.space"}
         # Fall through to local if cloud fails

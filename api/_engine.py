@@ -42,20 +42,52 @@ def _warm_models() -> dict[str, bool]:
     return out
 
 
+def _db_ready() -> dict[str, Any]:
+    """True if a persistent, writable database is actually configured.
+
+    Vercel functions have a read-only filesystem (except /tmp), so without
+    POSTGRES_URL the bundled SQLite file can be read but never written --
+    saves/deletes fail with 'attempt to write a readonly database'. Report
+    that honestly instead of a misleading ok:true from a no-write probe.
+    """
+    try:
+        from database.db_connection import _is_postgres
+
+        if _is_postgres():
+            return {"ok": True, "configured": True, "kind": "postgres", "error": None}
+        if os.environ.get("VERCEL"):
+            return {
+                "ok": True,
+                "configured": False,
+                "kind": "sqlite-readonly",
+                "error": "Bundled SQLite is read-only on Vercel; add Postgres (POSTGRES_URL) for writes.",
+            }
+        return {"ok": True, "configured": True, "kind": "sqlite", "error": None}
+    except Exception as exc:
+        return {"ok": False, "configured": False, "kind": "none", "error": str(exc)}
+
+
 @lru_cache(maxsize=1)
 def _init_database() -> dict[str, Any]:
-    """Initialize database schema once per instance."""
-    try:
-        from database.db_connection import init_schema
-        init_schema()
-        return {"ok": True, "error": None}
-    except Exception as exc:
-        return {"ok": False, "error": str(exc)}
+    """Initialize database schema once per instance (Postgres only)."""
+    from database.db_connection import _is_postgres
+
+    if _is_postgres():
+        try:
+            from database.db_connection import init_schema
+
+            init_schema()
+            return {"ok": True, "error": None}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+    # No Postgres configured: read-only bundled SQLite on Vercel / local fallback.
+    return {"ok": True, "error": None}
 
 
 def health() -> dict[str, Any]:
     models = _warm_models()
-    db = _init_database()
+    db = _db_ready()
+    _init_database()
     ocr_available = False
     ocr_source = "unavailable"
     try:
@@ -82,9 +114,10 @@ def health() -> dict[str, Any]:
             "text_random_forest": models.get("text", False),
             "tfidf_vectorizer": models.get("tfidf", False),
         },
-        "database": {"ok": db["ok"], "error": db["error"]},
+        "database": db,
         "ocr": {"available": ocr_available, "source": ocr_source},
-        "note": "Screenshot OCR runs via OCR.space on Vercel, local Tesseract when available.",
+        "note": "Screenshot OCR runs via OCR.space on Vercel, local Tesseract when available. "
+                "Scan history writes need Vercel Postgres (POSTGRES_URL).",
     }
 
 
@@ -164,9 +197,13 @@ def analyze_payload(payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
 
 def save_scan_payload(payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
     """Persist a scan to history database."""
-    db = _init_database()
-    if not db["ok"]:
-        return 500, {"error": f"Database unavailable: {db['error']}"}
+    db = _db_ready()
+    if not db["configured"]:
+        return 503, {
+            "error": "No persistent database configured on this deployment. "
+                     "Add Vercel Postgres (POSTGRES_URL) to enable scan history.",
+            "configured": False,
+        }
     try:
         from database.db_operations import save_scan
         scan_id = save_scan(
@@ -187,7 +224,7 @@ def save_scan_payload(payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
 
 
 def get_history_payload(payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
-    """Retrieve scan history with filters."""
+    """Retrieve scan history with filters (falls back to bundled demo DB when no Postgres)."""
     db = _init_database()
     if not db["ok"]:
         return 500, {"error": f"Database unavailable: {db['error']}"}
@@ -202,13 +239,13 @@ def get_history_payload(payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
             newest_first=bool(payload.get("newest_first", True)),
             limit=int(payload.get("limit", 100)),
         )
-        return 200, {"scans": [dict(r) for r in rows]}
+        return 200, {"scans": _jsonable([dict(r) for r in rows]), "database": _db_ready()}
     except Exception as exc:
         return 500, {"error": f"Query failed: {exc}"}
 
 
 def get_scan_detail_payload(payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
-    """Retrieve full detail for one scan."""
+    """Retrieve full detail for one scan (read works against bundled demo DB too)."""
     db = _init_database()
     if not db["ok"]:
         return 500, {"error": f"Database unavailable: {db['error']}"}
@@ -220,7 +257,7 @@ def get_scan_detail_payload(payload: dict[str, Any]) -> tuple[int, dict[str, Any
         detail = get_scan_detail(scan_id)
         if detail is None:
             return 404, {"error": "Scan not found."}
-        return 200, detail
+        return 200, _jsonable(detail)
     except Exception as exc:
         return 500, {"error": f"Query failed: {exc}"}
 
@@ -238,10 +275,14 @@ def get_stats_payload() -> tuple[int, dict[str, Any]]:
 
 
 def delete_scan_payload(payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
-    """Delete one scan."""
-    db = _init_database()
-    if not db["ok"]:
-        return 500, {"error": f"Database unavailable: {db['error']}"}
+    """Delete one scan (requires a writable database)."""
+    db = _db_ready()
+    if not db["configured"]:
+        return 503, {
+            "error": "No persistent database configured on this deployment. "
+                     "Add Vercel Postgres (POSTGRES_URL) to enable history writes.",
+            "configured": False,
+        }
     try:
         scan_id = int(payload.get("scan_id") or 0)
         if not scan_id:

@@ -134,8 +134,24 @@ footer{color:var(--muted);font-size:12px;line-height:1.7;border-top:1px solid va
       <button class="btn" id="scanBtn" type="button">Scan now</button>
       <button class="btn ghost" id="exampleBtn" type="button">Try an example</button>
       <span class="health" id="health"><span class="dot"></span>Checking API…</span>
+      <span class="hint" id="historyNote"></span>
     </div>
     <div class="error" id="errorBox" role="alert"></div>
+
+    <div class="panel" id="historyPanel" style="margin-top:20px;padding:18px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+        <h3 style="margin:0;font-size:15px">🕘 Scan History</h3>
+        <div style="display:flex;gap:8px;align-items:center">
+          <label for="histClass" style="margin:0">Filter</label>
+          <select id="histClass" style="padding:7px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px">
+            <option value="">All</option><option>Safe</option><option>Suspicious</option><option>Malicious</option>
+          </select>
+          <button class="btn ghost" id="histRefresh" type="button">Refresh</button>
+        </div>
+      </div>
+      <p class="hint" id="histStatus" style="margin:10px 0 0">Loading…</p>
+      <div id="histList"></div>
+    </div>
 
     <div class="result" id="result">
       <div class="risk">
@@ -274,6 +290,56 @@ footer{color:var(--muted);font-size:12px;line-height:1.7;border-top:1px solid va
     result.scrollIntoView({behavior:"smooth", block:"nearest"});
   }
 
+  // ---- Scan history (persistent when POSTGRES_URL is configured) ----
+  var historyConfigured = false;
+  function loadHistory(){
+    var cls = document.getElementById("histClass").value;
+    var url = "/api/history?limit=25" + (cls ? "&classification=" + encodeURIComponent(cls) : "");
+    var statusEl = document.getElementById("histStatus");
+    var listEl = document.getElementById("histList");
+    statusEl.textContent = "Loading…";
+    fetch(url).then(function(r){ return r.json(); }).then(function(data){
+      if (data.error) {
+        statusEl.textContent = data.error;
+        listEl.innerHTML = "";
+        return;
+      }
+      if (data.database && data.database.configured === false) {
+        statusEl.textContent = "Read-only demo history (bundled sample). Scans are not saved without a database.";
+      } else {
+        statusEl.textContent = "Persistent history — scans are saved on each analysis.";
+      }
+      var scans = data.scans || [];
+      if (!scans.length) {
+        listEl.innerHTML = '<p class="hint" style="margin-top:10px">No scans yet.</p>';
+        return;
+      }
+      listEl.innerHTML = scans.map(function(s){
+        var c = String(s.classification || "").toLowerCase();
+        var del = historyConfigured
+          ? '<button class="btn ghost" type="button" data-del="' + s.scan_id + '" style="padding:5px 10px;font-size:12px">Delete</button>' : "";
+        return '<div class="ev"><div class="ev-head"><span>#' + s.scan_id + " · " + esc(s.input_type || "") + "</span>"
+          + '<span class="badge ' + c + '">' + esc(s.classification || "?") + " " + (s.risk_score == null ? "" : s.risk_score) + "</span>" + del
+          + '</div><p>' + esc(String(s.submitted_input || "").slice(0, 160)) + "<br>" + esc(s.created_at || "") + "</p></div>";
+      }).join("");
+      listEl.querySelectorAll("[data-del]").forEach(function(b){
+        b.addEventListener("click", function(){
+          fetch("/api/history?scan_id=" + b.getAttribute("data-del"), {method:"DELETE"})
+            .then(function(r){ return r.json(); }).then(function(){ loadHistory(); }).catch(function(){});
+        });
+      });
+    }).catch(function(){ statusEl.textContent = "History unavailable."; });
+  }
+  document.getElementById("histRefresh").addEventListener("click", loadHistory);
+  document.getElementById("histClass").addEventListener("change", loadHistory);
+  loadHistory();
+
+  function saveScan(data){
+    if (!historyConfigured) return;
+    fetch("/api/save", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(data)})
+      .then(function(r){ return r.json(); }).then(function(){ loadHistory(); }).catch(function(){});
+  }
+
   scanBtn.addEventListener("click", function(){
     hideError();
     var payload = {};
@@ -293,6 +359,7 @@ footer{color:var(--muted);font-size:12px;line-height:1.7;border-top:1px solid va
       .then(function(res){
         if (!res.ok) { showError(res.body.error || ("Request failed (" + res.status + ")")); return; }
         render(res.body);
+        saveScan(res.body);
       })
       .catch(function(){ showError("Could not reach the API. Check your connection and try again."); })
       .then(function(){ scanBtn.disabled = false; scanBtn.textContent = "Scan now"; });
@@ -304,6 +371,12 @@ footer{color:var(--muted);font-size:12px;line-height:1.7;border-top:1px solid va
     var ok = h.models && h.models.url_random_forest && h.models.text_random_forest;
     el.className = "health " + (ok ? "ok" : "bad");
     el.innerHTML = '<span class="dot"></span>' + (ok ? "API online · models loaded" : "API degraded — see /api/health");
+    historyConfigured = !!(h.database && h.database.configured);
+    var note = document.getElementById("historyNote");
+    note.textContent = historyConfigured
+      ? "History: persistent (Postgres)"
+      : "History: read-only demo (no database configured)";
+    loadHistory();
   }).catch(function(){
     var el = document.getElementById("health");
     el.className = "health bad";
