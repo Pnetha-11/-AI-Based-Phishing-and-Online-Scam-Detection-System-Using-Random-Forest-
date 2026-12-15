@@ -269,8 +269,33 @@ footer{color:var(--muted);font-size:12px;line-height:1.7;border-top:1px solid va
       var dataUrl = String(reader.result || "");
       selectedImageB64 = dataUrl.split(",")[1] || "";
       selectedImageName = file.name;
-      fileInfo.textContent = file.name + " · " + (file.size / 1024).toFixed(0) + " KB";
-      imgPreview.src = dataUrl; imgPreview.style.display = "block";
+      // Vercel rejects request bodies over ~4.5 MB (413). Base64 inflates
+      // the image by ~33%, so downscale large screenshots client-side
+      // before sending. OCR accuracy is unaffected at these sizes.
+      var probe = new Image();
+      probe.onload = function(){
+        var MAX_DIM = 1600;
+        var w = probe.naturalWidth, h = probe.naturalHeight;
+        if (Math.max(w, h) <= MAX_DIM && selectedImageB64.length < 3000000) {
+          fileInfo.textContent = file.name + " · " + (file.size / 1024).toFixed(0) + " KB";
+          imgPreview.src = dataUrl; imgPreview.style.display = "block";
+          return;
+        }
+        var scale = Math.min(1, MAX_DIM / Math.max(w, h));
+        var canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(w * scale));
+        canvas.height = Math.max(1, Math.round(h * scale));
+        canvas.getContext("2d").drawImage(probe, 0, 0, canvas.width, canvas.height);
+        var resized = canvas.toDataURL("image/jpeg", 0.85);
+        selectedImageB64 = resized.split(",")[1] || selectedImageB64;
+        fileInfo.textContent = file.name + " · resized to " + canvas.width + "×" + canvas.height + " for upload";
+        imgPreview.src = resized; imgPreview.style.display = "block";
+      };
+      probe.onerror = function(){
+        fileInfo.textContent = file.name + " · " + (file.size / 1024).toFixed(0) + " KB";
+        imgPreview.src = dataUrl; imgPreview.style.display = "block";
+      };
+      probe.src = dataUrl;
     };
     reader.onerror = function(){ showError("Could not read that file. Try again."); };
     reader.readAsDataURL(file);
@@ -424,10 +449,22 @@ footer{color:var(--muted);font-size:12px;line-height:1.7;border-top:1px solid va
       if (!payload.text) { showError("Enter a URL or paste a message first."); return; }
     }
     scanBtn.disabled = true; scanBtn.textContent = isImage ? "Extracting text…" : "Scanning…";
+    // Parse defensively: Vercel edge errors (413/404/500) return plain text,
+    // and r.json() on those would reject into the generic catch below.
     fetch(endpoint, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(payload)})
-      .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, status:r.status, body:j}; }); })
+      .then(function(r){
+        return r.text().then(function(t){
+          var body = {};
+          try { body = JSON.parse(t); } catch (e) { body = {error: t.slice(0, 200) || ("HTTP " + r.status)}; }
+          return {ok: r.ok, status: r.status, body: body};
+        });
+      })
       .then(function(res){
-        if (!res.ok) { showError(res.body.error || ("Request failed (" + res.status + ")")); return; }
+        if (!res.ok) {
+          var msg = res.body.error || ("Request failed (" + res.status + ")");
+          if (res.status === 413) msg = "Image too large for upload. It is resized automatically for big screenshots — try a smaller or cropped image.";
+          showError(msg); return;
+        }
         if (isImage && res.body.extracted_text) {
           document.getElementById("ocrText").textContent = res.body.extracted_text;
           document.getElementById("ocrBox").classList.remove("hidden");
@@ -435,7 +472,9 @@ footer{color:var(--muted);font-size:12px;line-height:1.7;border-top:1px solid va
         render(res.body);
         saveScan(res.body);
       })
-      .catch(function(){ showError("Could not reach the API. Check your connection and try again."); })
+      .catch(function(err){
+        showError("Could not reach the API (" + (err && err.message ? err.message : "network error") + "). Check your connection, then retry — if the image is large, use a smaller screenshot.");
+      })
       .then(function(){ scanBtn.disabled = false; scanBtn.textContent = "Scan now"; });
   });
 
