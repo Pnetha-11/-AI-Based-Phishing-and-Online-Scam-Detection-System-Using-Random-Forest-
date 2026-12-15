@@ -1,0 +1,38 @@
+"""POST /api/save — persist a scan to history."""
+from http.server import BaseHTTPRequestHandler
+import json
+
+from api._engine import save_scan_payload
+
+
+class handler(BaseHTTPRequestHandler):
+    def do_POST(self):
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        raw = self.rfile.read(length) if length > 0 else b""
+        try:
+            payload = json.loads(raw.decode("utf-8") or "{}")
+        except (ValueError, UnicodeDecodeError):
+            payload = {}
+        try:
+            status, body = save_scan_payload(payload)
+        except Exception as exc:
+            status, body = 500, {"error": f"Save failed: {exc}"}
+        data = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        data = json.dumps({"error": "Use POST with full scan result JSON."}).encode()
+        self.send_response(405)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, *args):
+        pass

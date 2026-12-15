@@ -4,13 +4,28 @@
   "functions": {
     "api/analyze.py": {
       "maxDuration": 30,
-      "includeFiles": "backend/**,models/**,config.py,utils/**",
-      "excludeFiles": "{tests/**,__pycache__/**,**/*.pyc,frontend/**,database/**,dataset/**,training/**,.streamlit/**,assets/**,*.md,*.bat,*.png}"
+      "includeFiles": "backend/**,models/**,config.py,utils/**,database/**",
+      "excludeFiles": "{tests/**,__pycache__/**,**/*.pyc,frontend/**,dataset/**,training/**,.streamlit/**,assets/**,*.md,*.bat,*.png}"
     },
     "api/health.py": {
       "maxDuration": 10,
-      "includeFiles": "backend/**,models/**,config.py,utils/**",
-      "excludeFiles": "{tests/**,__pycache__/**,**/*.pyc,frontend/**,database/**,dataset/**,training/**,.streamlit/**,assets/**,*.md,*.bat,*.png}"
+      "includeFiles": "backend/**,models/**,config.py,utils/**,database/**",
+      "excludeFiles": "{tests/**,__pycache__/**,**/*.pyc,frontend/**,dataset/**,training/**,.streamlit/**,assets/**,*.md,*.bat,*.png}"
+    },
+    "api/image.py": {
+      "maxDuration": 30,
+      "includeFiles": "backend/**,models/**,config.py,utils/**,database/**",
+      "excludeFiles": "{tests/**,__pycache__/**,**/*.pyc,frontend/**,dataset/**,training/**,.streamlit/**,assets/**,*.md,*.bat,*.png}"
+    },
+    "api/history.py": {
+      "maxDuration": 15,
+      "includeFiles": "backend/**,models/**,config.py,utils/**,database/**",
+      "excludeFiles": "{tests/**,__pycache__/**,**/*.pyc,frontend/**,dataset/**,training/**,.streamlit/**,assets/**,*.md,*.bat,*.png}"
+    },
+    "api/save.py": {
+      "maxDuration": 10,
+      "includeFiles": "backend/**,models/**,config.py,utils/**,database/**",
+      "excludeFiles": "{tests/**,__pycache__/**,**/*.pyc,frontend/**,dataset/**,training/**,.streamlit/**,assets/**,*.md,*.bat,*.png}"
     }
   },
   "rewrites": [

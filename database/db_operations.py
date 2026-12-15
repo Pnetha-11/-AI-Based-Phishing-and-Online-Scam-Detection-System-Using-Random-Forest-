@@ -2,15 +2,15 @@
 
 All SQL is parameterized. The module initializes the schema on first use and
 exposes high-level helpers used by the frontend and (later) the backend.
+Works with both SQLite (local) and PostgreSQL (Vercel Postgres).
 """
 from __future__ import annotations
 
-import sqlite3
 import json
 from typing import Any, Optional
 
 import config
-from database.db_connection import managed_connection
+from database.db_connection import managed_connection, _is_postgres
 
 
 # ---------------------------------------------------------------------------
@@ -18,13 +18,8 @@ from database.db_connection import managed_connection
 # ---------------------------------------------------------------------------
 def init_db() -> None:
     """Create the database and tables from schema.sql if they do not exist."""
-    config.DATABASE_DIR.mkdir(parents=True, exist_ok=True)
-    schema = config.SCHEMA_PATH.read_text(encoding="utf-8")
-    with managed_connection() as conn:
-        conn.executescript(schema)
-        columns = {row["name"] for row in conn.execute("PRAGMA table_info(detection_results)")}
-        if "analysis_json" not in columns:
-            conn.execute("ALTER TABLE detection_results ADD COLUMN analysis_json TEXT")
+    from database.db_connection import init_schema
+    init_schema()
 
 
 # ---------------------------------------------------------------------------
@@ -44,11 +39,20 @@ def save_scan(
 ) -> int:
     """Persist a complete scan atomically and return the new scan_id."""
     with managed_connection() as conn:
-        cur = conn.execute(
-            "INSERT INTO scan_history (input_type, submitted_input) VALUES (?, ?)",
-            (input_type, submitted_input),
-        )
-        scan_id = int(cur.lastrowid)
+        if _is_postgres():
+            # Postgres: RETURNING clause
+            cur = conn.execute(
+                "INSERT INTO scan_history (input_type, submitted_input) VALUES (?, ?) RETURNING scan_id",
+                (input_type, submitted_input),
+            )
+            scan_id = cur.fetchone()["scan_id"]
+        else:
+            # SQLite: lastrowid
+            cur = conn.execute(
+                "INSERT INTO scan_history (input_type, submitted_input) VALUES (?, ?)",
+                (input_type, submitted_input),
+            )
+            scan_id = int(cur.lastrowid)
 
         conn.execute(
             "INSERT INTO detection_results "
@@ -93,7 +97,7 @@ def get_history(
     date_to: Optional[str] = None,
     newest_first: bool = True,
     limit: int = 500,
-) -> list[sqlite3.Row]:
+) -> list[Any]:
     """Return scan history rows joined with their result.
 
     All filters are optional and applied via parameterized SQL.
@@ -149,12 +153,15 @@ def get_scan_detail(scan_id: int) -> Optional[dict[str, Any]]:
         recs = conn.execute(
             "SELECT * FROM recommendations WHERE scan_id = ?", (scan_id,)
         ).fetchall()
+    # Convert Row objects to dict for consistent API
+    def _row(r):
+        return dict(r) if r else None
     return {
-        "history": dict(history),
-        "result": dict(result) if result else None,
-        "red_flags": [dict(f) for f in flags],
-        "trust_signals": [dict(s) for s in signals],
-        "recommendations": [dict(r) for r in recs],
+        "history": _row(history),
+        "result": _row(result),
+        "red_flags": [_row(f) for f in flags],
+        "trust_signals": [_row(s) for s in signals],
+        "recommendations": [_row(r) for r in recs],
     }
 
 
