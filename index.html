@@ -40,7 +40,11 @@ header.top{position:sticky;top:0;background:rgba(255,255,255,.92);backdrop-filte
 .tab.active{background:var(--primary);border-color:var(--primary);color:#fff}
 .tab:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
 label{font-size:12px;font-weight:600;color:var(--muted);display:block;margin-bottom:6px}
-input[type=url],textarea{width:100%;border:1px solid var(--border);border-radius:6px;padding:11px 12px;font-size:14px;font-family:inherit;color:var(--fg);background:#fff}
+input[type=url],input[type=file],textarea{width:100%;border:1px solid var(--border);border-radius:6px;padding:11px 12px;font-size:14px;font-family:inherit;color:var(--fg);background:#fff}
+.dropzone{border:2px dashed var(--primary);border-radius:8px;padding:26px 16px;text-align:center;background:#F2F6FF;cursor:pointer}
+.dropzone:hover{background:#EAF0FF}
+.dropzone.dragover{background:#DCE8FF}
+#imgPreview{max-width:100%;max-height:320px;border-radius:6px;border:1px solid var(--border);margin-top:12px;display:none}
 textarea{min-height:120px;resize:vertical}
 .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;align-items:center}
 .btn{background:var(--primary);color:#fff;border:none;border-radius:6px;padding:11px 22px;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit}
@@ -116,6 +120,7 @@ footer{color:var(--muted);font-size:12px;line-height:1.7;border-top:1px solid va
     <div class="tabs" role="tablist" aria-label="Scan type">
       <button class="tab active" id="tab-url" role="tab" aria-selected="true" type="button">🔗 URL Scanner</button>
       <button class="tab" id="tab-msg" role="tab" aria-selected="false" type="button">💬 Message Detector</button>
+      <button class="tab" id="tab-img" role="tab" aria-selected="false" type="button">📸 Screenshot Analyzer</button>
       <button class="tab" id="tab-any" role="tab" aria-selected="false" type="button">✨ Auto-detect</button>
     </div>
 
@@ -128,6 +133,21 @@ footer{color:var(--muted);font-size:12px;line-height:1.7;border-top:1px solid va
       <label for="msgInput">Suspicious message</label>
       <textarea id="msgInput" placeholder="Paste the SMS, email or chat message here…"></textarea>
       <p class="hint" id="charCount">0 / 10,000 characters</p>
+    </div>
+    <div id="pane-img" class="hidden">
+      <label>Screenshot image (JPG, JPEG, PNG — max 10 MB)</label>
+      <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Upload screenshot image">
+        <div style="font-size:28px" aria-hidden="true">📸</div>
+        <div style="font-weight:600;margin-top:6px">Drag &amp; drop a screenshot here, or click to browse</div>
+        <div class="hint" id="fileInfo" style="margin-top:4px">No file chosen yet</div>
+        <input type="file" id="imgInput" accept=".jpg,.jpeg,.png,image/jpeg,image/png" style="display:none">
+      </div>
+      <img id="imgPreview" alt="Screenshot preview">
+      <p class="hint" style="margin-top:8px">Text is extracted with cloud OCR (OCR.space), then run through the message pipeline. The image itself is never stored.</p>
+      <div id="ocrBox" class="hidden" style="margin-top:12px">
+        <label>Extracted text (OCR)</label>
+        <div id="ocrText" style="white-space:pre-wrap;background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:12px;font-size:13px;line-height:1.6"></div>
+      </div>
     </div>
 
     <div class="row">
@@ -195,35 +215,79 @@ footer{color:var(--muted);font-size:12px;line-height:1.7;border-top:1px solid va
        demonstration dataset — always verify important requests through official channels,
        and never share OTPs or passwords. Advisory tool only; not a replacement for browser
        protections or official fraud reporting.</p>
-    <p>Screenshot OCR is available in the desktop/Streamlit version; on Vercel, URL and
-       message scanning run fully. Full app: see the project README on GitHub.</p>
+    <p>Screenshot scanning runs here via cloud OCR (OCR.space) — upload a JPG/PNG
+       screenshot in the <b>Screenshot Analyzer</b> tab, or use the desktop/Streamlit
+       version for full local OCR. Full app: see the project README on GitHub.</p>
   </footer>
 </main>
 
 <script>
 (function(){
   var mode = "url";
-  var panes = {url: document.getElementById("pane-url"), msg: document.getElementById("pane-msg")};
-  var tabs = {url: document.getElementById("tab-url"), msg: document.getElementById("tab-msg"), any: document.getElementById("tab-any")};
+  var panes = {url: document.getElementById("pane-url"), msg: document.getElementById("pane-msg"), img: document.getElementById("pane-img")};
+  var tabs = {url: document.getElementById("tab-url"), msg: document.getElementById("tab-msg"), img: document.getElementById("tab-img"), any: document.getElementById("tab-any")};
   var urlInput = document.getElementById("urlInput");
   var msgInput = document.getElementById("msgInput");
+  var imgInput = document.getElementById("imgInput");
+  var dropzone = document.getElementById("dropzone");
+  var imgPreview = document.getElementById("imgPreview");
+  var fileInfo = document.getElementById("fileInfo");
+  var selectedImageB64 = null;   // base64 payload (without data: prefix)
+  var selectedImageName = "";
   var scanBtn = document.getElementById("scanBtn");
   var errorBox = document.getElementById("errorBox");
   var result = document.getElementById("result");
 
   function setMode(m){
     mode = m;
-    ["url","msg","any"].forEach(function(k){
+    ["url","msg","img","any"].forEach(function(k){
       tabs[k].classList.toggle("active", k === m);
       tabs[k].setAttribute("aria-selected", k === m ? "true" : "false");
     });
-    // Auto-detect accepts either field; show both inputs.
-    panes.url.classList.toggle("hidden", m === "msg");
-    panes.msg.classList.toggle("hidden", m === "url");
+    // Auto-detect accepts either text field; show both. Image has its own pane.
+    panes.url.classList.toggle("hidden", m === "msg" || m === "img");
+    panes.msg.classList.toggle("hidden", m === "url" || m === "img");
+    panes.img.classList.toggle("hidden", m !== "img");
   }
   tabs.url.addEventListener("click", function(){ setMode("url"); });
   tabs.msg.addEventListener("click", function(){ setMode("msg"); });
+  tabs.img.addEventListener("click", function(){ setMode("img"); });
   tabs.any.addEventListener("click", function(){ setMode("any"); });
+
+  function setImageFile(file){
+    selectedImageB64 = null; selectedImageName = "";
+    document.getElementById("ocrBox").classList.add("hidden");
+    if (!file) { fileInfo.textContent = "No file chosen yet"; imgPreview.style.display = "none"; return; }
+    var ext = (file.name.split(".").pop() || "").toLowerCase();
+    if (["jpg","jpeg","png"].indexOf(ext) === -1 && ["image/jpeg","image/png"].indexOf(file.type) === -1) {
+      showError("Unsupported file type. Please upload a JPG, JPEG or PNG screenshot."); return;
+    }
+    if (file.size > 10 * 1024 * 1024) { showError("Image is too large (max 10 MB)."); return; }
+    hideError();
+    var reader = new FileReader();
+    reader.onload = function(){
+      var dataUrl = String(reader.result || "");
+      selectedImageB64 = dataUrl.split(",")[1] || "";
+      selectedImageName = file.name;
+      fileInfo.textContent = file.name + " · " + (file.size / 1024).toFixed(0) + " KB";
+      imgPreview.src = dataUrl; imgPreview.style.display = "block";
+    };
+    reader.onerror = function(){ showError("Could not read that file. Try again."); };
+    reader.readAsDataURL(file);
+  }
+  dropzone.addEventListener("click", function(){ imgInput.click(); });
+  dropzone.addEventListener("keydown", function(e){ if (e.key === "Enter" || e.key === " ") { e.preventDefault(); imgInput.click(); } });
+  imgInput.addEventListener("change", function(){ setImageFile(imgInput.files && imgInput.files[0]); });
+  ["dragenter","dragover"].forEach(function(ev){
+    dropzone.addEventListener(ev, function(e){ e.preventDefault(); dropzone.classList.add("dragover"); });
+  });
+  ["dragleave","drop"].forEach(function(ev){
+    dropzone.addEventListener(ev, function(e){ e.preventDefault(); dropzone.classList.remove("dragover"); });
+  });
+  dropzone.addEventListener("drop", function(e){
+    var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) setImageFile(f);
+  });
 
   msgInput.addEventListener("input", function(){
     document.getElementById("charCount").textContent = msgInput.value.length + " / 10,000 characters";
@@ -235,6 +299,7 @@ footer{color:var(--muted);font-size:12px;line-height:1.7;border-top:1px solid va
   };
   document.getElementById("exampleBtn").addEventListener("click", function(){
     if (mode === "url") { urlInput.value = examples.url; }
+    else if (mode === "img") { showError("Upload a screenshot image (JPG/PNG) — examples cannot be faked for OCR."); return; }
     else { msgInput.value = examples.msg; msgInput.dispatchEvent(new Event("input")); }
     hideError();
   });
@@ -342,8 +407,13 @@ footer{color:var(--muted);font-size:12px;line-height:1.7;border-top:1px solid va
 
   scanBtn.addEventListener("click", function(){
     hideError();
+    var isImage = (mode === "img");
+    var endpoint = isImage ? "/api/image" : "/api/analyze";
     var payload = {};
-    if (mode === "url") {
+    if (isImage) {
+      if (!selectedImageB64) { showError("Choose a screenshot image first (JPG/PNG, max 10 MB)."); return; }
+      payload.image_base64 = selectedImageB64;
+    } else if (mode === "url") {
       payload.url = urlInput.value.trim();
       if (!payload.url) { showError("Enter a URL first, e.g. https://example.com/login"); return; }
     } else if (mode === "msg") {
@@ -353,11 +423,15 @@ footer{color:var(--muted);font-size:12px;line-height:1.7;border-top:1px solid va
       payload.text = (msgInput.value.trim() || urlInput.value.trim());
       if (!payload.text) { showError("Enter a URL or paste a message first."); return; }
     }
-    scanBtn.disabled = true; scanBtn.textContent = "Scanning…";
-    fetch("/api/analyze", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(payload)})
+    scanBtn.disabled = true; scanBtn.textContent = isImage ? "Extracting text…" : "Scanning…";
+    fetch(endpoint, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(payload)})
       .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, status:r.status, body:j}; }); })
       .then(function(res){
         if (!res.ok) { showError(res.body.error || ("Request failed (" + res.status + ")")); return; }
+        if (isImage && res.body.extracted_text) {
+          document.getElementById("ocrText").textContent = res.body.extracted_text;
+          document.getElementById("ocrBox").classList.remove("hidden");
+        }
         render(res.body);
         saveScan(res.body);
       })
