@@ -223,6 +223,14 @@ footer{color:var(--muted);font-size:12px;line-height:1.7;border-top:1px solid va
 
 <script>
 (function(){
+  // API base: same-origin when served from Vercel; absolute live origin when
+  // this page is opened as a local file / sandboxed preview (relative URLs
+  // like "/api/analyze" fail to parse there: "Failed to parse URL").
+  var LIVE_API = "https://repo-neon-two-25.vercel.app";
+  var httpLike = (window.location.protocol.indexOf("http") === 0);
+  var API_BASE = (httpLike && window.location.host) ? "" : LIVE_API;
+  function api(path){ return API_BASE + path; }
+
   var mode = "url";
   var panes = {url: document.getElementById("pane-url"), msg: document.getElementById("pane-msg"), img: document.getElementById("pane-img")};
   var tabs = {url: document.getElementById("tab-url"), msg: document.getElementById("tab-msg"), img: document.getElementById("tab-img"), any: document.getElementById("tab-any")};
@@ -384,7 +392,7 @@ footer{color:var(--muted);font-size:12px;line-height:1.7;border-top:1px solid va
   var historyConfigured = false;
   function loadHistory(){
     var cls = document.getElementById("histClass").value;
-    var url = "/api/history?limit=25" + (cls ? "&classification=" + encodeURIComponent(cls) : "");
+    var url = api("/api/history?limit=25") + (cls ? "&classification=" + encodeURIComponent(cls) : "");
     var statusEl = document.getElementById("histStatus");
     var listEl = document.getElementById("histList");
     statusEl.textContent = "Loading…";
@@ -414,7 +422,7 @@ footer{color:var(--muted);font-size:12px;line-height:1.7;border-top:1px solid va
       }).join("");
       listEl.querySelectorAll("[data-del]").forEach(function(b){
         b.addEventListener("click", function(){
-          fetch("/api/history?scan_id=" + b.getAttribute("data-del"), {method:"DELETE"})
+          fetch(api("/api/history?scan_id=") + b.getAttribute("data-del"), {method:"DELETE"})
             .then(function(r){ return r.json(); }).then(function(){ loadHistory(); }).catch(function(){});
         });
       });
@@ -426,7 +434,7 @@ footer{color:var(--muted);font-size:12px;line-height:1.7;border-top:1px solid va
 
   function saveScan(data){
     if (!historyConfigured) return;
-    fetch("/api/save", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(data)})
+    fetch(api("/api/save"), {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(data)})
       .then(function(r){ return r.json(); }).then(function(){ loadHistory(); }).catch(function(){});
   }
 
@@ -451,7 +459,7 @@ footer{color:var(--muted);font-size:12px;line-height:1.7;border-top:1px solid va
     scanBtn.disabled = true; scanBtn.textContent = isImage ? "Extracting text…" : "Scanning…";
     // Parse defensively: Vercel edge errors (413/404/500) return plain text,
     // and r.json() on those would reject into the generic catch below.
-    fetch(endpoint, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(payload)})
+    fetch(api(endpoint), {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(payload)})
       .then(function(r){
         return r.text().then(function(t){
           var body = {};
@@ -479,7 +487,7 @@ footer{color:var(--muted);font-size:12px;line-height:1.7;border-top:1px solid va
   });
 
   // Health indicator
-  fetch("/api/health").then(function(r){ return r.json(); }).then(function(h){
+  fetch(api("/api/health")).then(function(r){ return r.json(); }).then(function(h){
     var el = document.getElementById("health");
     var ok = h.models && h.models.url_random_forest && h.models.text_random_forest;
     el.className = "health " + (ok ? "ok" : "bad");

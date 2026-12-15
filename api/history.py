@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler
 import json
 import urllib.parse
 
+from api._cors import cors_headers, handle_options
 from api._engine import (
     get_history_payload,
     get_scan_detail_payload,
@@ -24,6 +25,9 @@ def _flatten(query: dict) -> dict:
 
 
 class handler(BaseHTTPRequestHandler):
+    def do_OPTIONS(self):
+        handle_options(self)
+
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
         payload = _flatten(urllib.parse.parse_qs(parsed.query))
@@ -40,6 +44,7 @@ class handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Cache-Control", "no-store")
+        cors_headers(self)
         self.end_headers()
         self.wfile.write(data)
 
