@@ -21,6 +21,77 @@ def _postgres_url() -> Optional[str]:
     return os.environ.get("POSTGRES_URL")
 
 
+# ---------------------------------------------------------------------------
+# DB-API compatibility shim
+# ---------------------------------------------------------------------------
+# The operations layer was written against sqlite3.Connection.execute().
+# psycopg2 connections only expose cursors, so wrap the connection to give
+# both engines the same .execute(sql, params).fetchone()/fetchall() surface.
+class _PgCursorShim:
+    """Wraps a psycopg2 cursor with sqlite3-like convenience (execute returns self)."""
+
+    def __init__(self, cursor):
+        self._cur = cursor
+
+    def execute(self, sql, params=None):
+        # sqlite3 uses ? placeholders; psycopg2 uses %s.
+        if params is not None:
+            sql = sql.replace("?", "%s")
+            self._cur.execute(sql, tuple(params))
+        else:
+            self._cur.execute(sql)
+        return self
+
+    @property
+    def lastrowid(self):
+        # Postgres path uses RETURNING; sqlite path uses lastrowid on cursor.
+        return None
+
+    @property
+    def rowcount(self):
+        return self._cur.rowcount
+
+    def fetchone(self):
+        return self._cur.fetchone()
+
+    def fetchall(self):
+        return self._cur.fetchall()
+
+    def __iter__(self):
+        return iter(self._cur)
+
+
+class _PgConnectionShim:
+    """Wraps a psycopg2 connection so conn.execute(...) works like sqlite3."""
+
+    def __init__(self, conn):
+        self._conn = conn
+        self._cursor = _PgCursorShim(conn.cursor())
+
+    def execute(self, sql, params=None):
+        return self._cursor.execute(sql, params)
+
+    def executescript(self, script: str):
+        # psycopg2 execute() accepts a multi-statement string in one call.
+        self._cursor._cur.execute(script)
+        return self
+
+    def cursor(self):
+        return self._cursor
+
+    def commit(self):
+        self._conn.commit()
+
+    def rollback(self):
+        self._conn.rollback()
+
+    def close(self):
+        try:
+            self._cursor._cur.close()
+        finally:
+            self._conn.close()
+
+
 @contextmanager
 def managed_connection() -> Iterator[sqlite3.Connection]:
     """Context manager returning a connection (SQLite or psycopg2).
@@ -33,7 +104,8 @@ def managed_connection() -> Iterator[sqlite3.Connection]:
         from psycopg2.extras import RealDictCursor
 
         url = _postgres_url()
-        conn = psycopg2.connect(url, cursor_factory=RealDictCursor)
+        raw = psycopg2.connect(url, cursor_factory=RealDictCursor)
+        conn = _PgConnectionShim(raw)
         try:
             yield conn
             conn.commit()
@@ -62,10 +134,12 @@ def init_schema() -> None:
     """Create tables in the active database (SQLite or Postgres)."""
     with managed_connection() as conn:
         if _is_postgres():
-            schema = _postgres_schema()
+            # psycopg2 has no executescript(); execute() accepts one
+            # multi-statement string and runs them all.
+            conn.execute(_postgres_schema())
         else:
             schema = config.SCHEMA_PATH.read_text(encoding="utf-8")
-        conn.executescript(schema)
+            conn.executescript(schema)
         # Ensure analysis_json column exists (Postgres uses ALTER TABLE differently)
         if _is_postgres():
             try:
