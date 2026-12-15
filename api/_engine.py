@@ -90,21 +90,14 @@ def health() -> dict[str, Any]:
     _init_database()
     ocr_available = False
     ocr_source = "unavailable"
+    # Only probe OCR.space on serverless; local probe is unreliable in warm caches.
     try:
-        # Quick check if OCR.space would work (network connectivity)
         import urllib.request
         urllib.request.urlopen("https://api.ocr.space", timeout=3)
         ocr_available = True
         ocr_source = "ocr.space (cloud)"
     except Exception:
-        # Check local
-        try:
-            import pytesseract
-            pytesseract.get_tesseract_version()
-            ocr_available = True
-            ocr_source = "local (tesseract)"
-        except Exception:
-            pass
+        pass
     return {
         "status": "ok",
         "service": "ScamShield 2.0 — Vercel API",
